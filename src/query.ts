@@ -17,7 +17,7 @@ import { booleanOf, listOf, numberOf, optionalTextOf, textOf } from './xml.js'
  * not go through the client's `decodeResponse`: those all return an
  * `<xmlszamlavalasz>` envelope built around a document that was just created,
  * and carry `vevoifiokurl` — the customer-account link the client derives its
- * `pdfUrl` from. A queried document has no such link, so {@link QueriedInvoice}
+ * `pdfUrl` from (see `account-url.ts`). A queried document has no such link, so {@link QueriedInvoice}
  * deliberately exposes no URL. The PDF itself can be requested inline instead.
  *
  * Reference: https://docs.szamlazz.hu/agent/querying_xml/response
