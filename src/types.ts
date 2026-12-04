@@ -126,8 +126,11 @@ export interface InvoiceItemResponse {
 
 export interface HostedInvoice {
   number: string
-  partId: string
-  szfejId: string
+  /** The customer's `partguid`; `null` if szamlazz.hu sent an account link in a shape the client does not know. */
+  partId: string | null
+  /** The document's `szfejguid`; `null` like {@link partId}. */
+  szfejId: string | null
+  /** Opens the PDF. Falls back to {@link customerAccountUrl} when the ids could not be read. */
   pdfUrl: string
   customerAccountUrl: string
 }

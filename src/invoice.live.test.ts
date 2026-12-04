@@ -101,6 +101,19 @@ describe.each([
     expect(result.gross).toBe(8580)
   })
 
+  // szamlazz.hu changes the shape of the account link without notice, and a
+  // pdfUrl that opens the account page instead of the PDF still answers 200.
+  it('should return a pdfUrl that serves the PDF', { timeout: 30000 }, async () => {
+    const result = await generateAndReverse(client)
+    const response = await fetch(result.invoice.pdfUrl)
+    expect(response.headers.get('content-type')).toBe('application/pdf')
+    expect(
+      Buffer.from(await response.arrayBuffer())
+        .subarray(0, 5)
+        .toString(),
+    ).toBe('%PDF-')
+  })
+
   it('should download PDF when requested', { timeout: 30000 }, async () => {
     const result = await generateAndReverse(client, { downloadPDF: true })
     expect(result.pdf).toBeInstanceOf(Buffer)

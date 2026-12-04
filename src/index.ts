@@ -19,6 +19,7 @@ import type {
   ReverseReceiptOptions,
 } from './types.js'
 import { isSzamlazzError, parseError, SzamlazzErrorCategory, SzamlazzErrorCode } from './errors.js'
+import { decodeAccountUrl } from './account-url.js'
 import { decodeQueriedInvoice } from './query.js'
 import { assertReceiptSent, decodeReceipt } from './receipt.js'
 
@@ -106,19 +107,10 @@ export class Client {
     try {
       const obj: any = convert(body, { format: 'object' })
 
-      // Decode hosted url params:
-      const url = new URL(obj.xmlszamlavalasz?.vevoifiokurl?.$)
-      const pdfUrl = new URL(obj.xmlszamlavalasz?.vevoifiokurl?.$)
-      pdfUrl.searchParams.append('action', 'szamlapdf')
-      pdfUrl.searchParams.delete('page')
-
       const decoded: InvoiceItemResponse = {
         invoice: {
           number: obj.xmlszamlavalasz?.szamlaszam,
-          customerAccountUrl: obj.xmlszamlavalasz?.vevoifiokurl?.$,
-          partId: url.searchParams.get('partguid')!,
-          szfejId: url.searchParams.get('szfejguid')!,
-          pdfUrl: pdfUrl.href,
+          ...decodeAccountUrl(obj.xmlszamlavalasz?.vevoifiokurl?.$),
         },
         net: Number(obj.xmlszamlavalasz?.szamlanetto),
         gross: Number(obj.xmlszamlavalasz?.szamlabrutto),
