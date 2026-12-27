@@ -100,7 +100,7 @@ export class Client {
    * @throws {SzamlazzError} when szamlazz.hu reported an error code, so callers can
    *   branch on {@link SzamlazzError.code} / {@link SzamlazzError.category}.
    */
-  private decodeResponse({ body, headers }: AgentResponse): InvoiceItemResponse {
+  private decodeResponse({ body, headers }: AgentResponse, preview = false): InvoiceItemResponse {
     const error = parseError(body, headers)
     if (error) throw error
 
@@ -108,9 +108,12 @@ export class Client {
     try {
       const obj: any = convert(body, { format: 'object' })
 
+      const number = textOf(obj.xmlszamlavalasz?.szamlaszam) ?? ''
+      if (!number && !preview) throw new Error('the reply names no document')
+
       const decoded: InvoiceItemResponse = {
         invoice: {
-          number: textOf(obj.xmlszamlavalasz?.szamlaszam) ?? '',
+          number,
           ...decodeAccountUrl(textOf(obj.xmlszamlavalasz?.vevoifiokurl)),
         },
         net: Number(obj.xmlszamlavalasz?.szamlanetto),
@@ -245,7 +248,7 @@ export class Client {
         },
       },
     }
-    return this.decodeResponse(await this.sendRequest('action-xmlagentxmlfile', doc))
+    return this.decodeResponse(await this.sendRequest('action-xmlagentxmlfile', doc), options.previewOnly)
   }
 
   /**

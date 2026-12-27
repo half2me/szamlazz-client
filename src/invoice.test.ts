@@ -204,6 +204,11 @@ describe('Client (invoice requests and replies)', () => {
     expect(await sent()).toContain(`<email>${customerEmail}</email>`)
   })
 
+  it('refuses a reply without a number unless it is a preview', async () => {
+    answer(fixture('preview'))
+    await expect(client.generateInvoice(options)).rejects.toThrow('Could not decode')
+  })
+
   it('decodes a preview, which has totals but no number and no links', async () => {
     answer(fixture('preview'))
     const preview = await client.generateInvoice({ ...options, previewOnly: true })
