@@ -78,6 +78,13 @@ const decodePayment = (node: any): QueriedPayment => ({
 })
 
 /**
+ * `<eszamla>` is a boolean in requests but a format code in this reply: 0 is not an
+ * invoice (pro forma, delivery note), 1 paper, 2 an old e-invoice signed with the
+ * issuer's own certificate, 3 an e-invoice. {@link booleanOf} would read 1 as "yes".
+ */
+const isEInvoice = (node: unknown): boolean => ['2', '3'].includes(optionalTextOf(node) ?? '')
+
+/**
  * @throws {Error} carrying the raw body when the response is not a `<szamla>` document.
  */
 export const decodeQueriedInvoice = (response: string): QueriedInvoice => {
@@ -96,7 +103,7 @@ export const decodeQueriedInvoice = (response: string): QueriedInvoice => {
     id: optionalTextOf(base.id),
     number: textOf(base.szamlaszam) ?? '',
     type: optionalTextOf(base.tipus),
-    eInvoice: booleanOf(base.eszamla),
+    eInvoice: isEInvoice(base.eszamla),
     issueDate: textOf(base.kelt) ?? '',
     completionDate: textOf(base.telj) ?? '',
     dueDate: textOf(base.fizh) ?? '',

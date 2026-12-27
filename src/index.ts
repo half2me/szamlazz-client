@@ -22,6 +22,7 @@ import { isSzamlazzError, parseError, SzamlazzErrorCategory, SzamlazzErrorCode }
 import { decodeAccountUrl } from './account-url.js'
 import { decodeQueriedInvoice } from './query.js'
 import { assertReceiptSent, decodeReceipt } from './receipt.js'
+import { textOf } from './xml.js'
 
 const toDateStr = (date: Date) => date.toLocaleDateString('sv-SE', { timeZone: 'Europe/Budapest' })
 
@@ -99,7 +100,7 @@ export class Client {
    * @throws {SzamlazzError} when szamlazz.hu reported an error code, so callers can
    *   branch on {@link SzamlazzError.code} / {@link SzamlazzError.category}.
    */
-  private decodeResponse({ body, headers }: AgentResponse): InvoiceItemResponse {
+  private decodeResponse({ body, headers }: AgentResponse, preview = false): InvoiceItemResponse {
     const error = parseError(body, headers)
     if (error) throw error
 
@@ -107,10 +108,13 @@ export class Client {
     try {
       const obj: any = convert(body, { format: 'object' })
 
+      const number = textOf(obj.xmlszamlavalasz?.szamlaszam) ?? ''
+      if (!number && !preview) throw new Error('the reply names no document')
+
       const decoded: InvoiceItemResponse = {
         invoice: {
-          number: obj.xmlszamlavalasz?.szamlaszam,
-          ...decodeAccountUrl(obj.xmlszamlavalasz?.vevoifiokurl?.$),
+          number,
+          ...decodeAccountUrl(textOf(obj.xmlszamlavalasz?.vevoifiokurl)),
         },
         net: Number(obj.xmlszamlavalasz?.szamlanetto),
         gross: Number(obj.xmlszamlavalasz?.szamlabrutto),
@@ -191,6 +195,7 @@ export class Client {
           valaszVerzio: 2,
           szamlaKulsoAzon: options.externalId,
         },
+        // The schema is an xs:sequence: szamlazz.hu refuses a field out of place with code 57.
         fejlec: {
           keltDatum: toDateStr(options.issueDate),
           teljesitesDatum: toDateStr(options.completionDate),
@@ -199,13 +204,13 @@ export class Client {
           penznem: options.currency,
           szamlaNyelve: options.language,
           megjegyzes: options.comment,
-          szamlaszamElotag: options.prefix,
           rendelesSzam: options.orderNumber,
           helyesbitoszamla: correctedInvoiceNumber ? true : undefined,
           helyesbitettSzamlaszam: correctedInvoiceNumber,
+          szamlaszamElotag: options.prefix,
           fizetve: options.settled,
-          elonezetpdf: options.previewOnly,
           szamlaSablon: options.template,
+          elonezetpdf: options.previewOnly,
         },
         elado: {
           bank: options.payee?.bankName,
@@ -243,7 +248,7 @@ export class Client {
         },
       },
     }
-    return this.decodeResponse(await this.sendRequest('action-xmlagentxmlfile', doc))
+    return this.decodeResponse(await this.sendRequest('action-xmlagentxmlfile', doc), options.previewOnly)
   }
 
   /**
@@ -284,8 +289,10 @@ export class Client {
     options: CorrectionInvoiceOptions,
     items: Array<LineItem> = [],
   ): Promise<InvoiceItemResponse> {
-    // szamlazz.hu requires the customer block to be present on a correction but ignores its contents.
-    return this.issueInvoice({ ...options, customer: { name: '', zip: '', city: '', address: '' } }, items, invoice)
+    // szamlazz.hu requires the customer block on a correction but takes only the email from it.
+    const { customerEmail, ...rest } = options
+    const customer = { name: '', zip: '', city: '', address: '', email: customerEmail }
+    return this.issueInvoice({ ...rest, customer }, items, invoice)
   }
 
   /**
@@ -294,6 +301,10 @@ export class Client {
    * Note: an invoice that has already been corrected — and any correction
    * invoice in its chain — cannot be stornoed; szamlazz.hu rejects the request.
    * Use {@link correctInvoice} with negated deltas to undo a correction instead.
+   *
+   * szamlazz.hu does not check `eInvoice` against the original: it issues a paper
+   * storno for an e-invoice, and the other way round, without an error. Take it from
+   * {@link findInvoice} when the original's format is not known for certain.
    */
   async reverseInvoice(invoice: string, options: ReverseInvoiceOptions): Promise<InvoiceItemResponse> {
     const doc = {
@@ -313,6 +324,7 @@ export class Client {
           keltDatum: toDateStr(options.issueDate),
           teljesitesDatum: toDateStr(options.completionDate),
         },
+        vevo: options.customerEmail ? { email: options.customerEmail } : undefined,
       },
     }
 
