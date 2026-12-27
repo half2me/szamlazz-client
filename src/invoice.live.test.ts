@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { InvoiceOptions, LineItem } from './types.js'
 import {
   Client,
+  InvoiceTemplate,
   NamedVATRate,
   PaymentMethod,
   SzamlazzError,
@@ -162,6 +163,44 @@ describe.each([
       issueDate: new Date(),
       completionDate: new Date(),
     })
+  })
+
+  // szamlazz.hu accepts a storno in the wrong format without an error, so only
+  // looking at the issued documents shows that the format came through.
+  it.each([
+    { format: 'paper', eInvoice: false },
+    { format: 'e-invoice', eInvoice: true },
+  ])('should reverse a $format invoice in its own format', { timeout: 60000 }, async ({ eInvoice }) => {
+    const dates = { issueDate: new Date(), completionDate: new Date() }
+    const issued = await client.generateInvoice({ ...defaultOptions, eInvoice }, defaultItems)
+
+    const original = await client.findInvoice({ invoiceNumber: issued.invoice.number })
+    expect(original!.eInvoice).toBe(eInvoice)
+
+    const reversed = await client.reverseInvoice(original!.number, {
+      ...dates,
+      eInvoice: original!.eInvoice,
+    })
+    const storno = await client.findInvoice({ invoiceNumber: reversed.invoice.number })
+    expect(storno).toMatchObject({ type: 'SS', eInvoice })
+  })
+
+  // Every optional header field at once: one out of order is refused with code 57.
+  it('should accept a preview with every header field and issue nothing', { timeout: 30000 }, async () => {
+    const orderNumber = `preview-${Date.now()}`
+    const preview = await client.generateInvoice(
+      {
+        ...defaultOptions,
+        orderNumber,
+        prefix: 'TST',
+        comment: 'Test',
+        template: InvoiceTemplate.SzlaAlap,
+        previewOnly: true,
+      },
+      defaultItems,
+    )
+    expect(preview).toMatchObject({ gross: 8580, invoice: { number: '' } })
+    expect(await client.findInvoice({ orderNumber })).toBeNull()
   })
 
   it('should return null for a document that does not exist', async () => {

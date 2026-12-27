@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { Client, NamedVATRate, PaymentMethod } from './index.js'
+import { Client, InvoiceTemplate, NamedVATRate, PaymentMethod } from './index.js'
 import type { InvoiceOptions, LineItem } from './types.js'
 
 /*
@@ -110,5 +110,103 @@ describe('Client (issued document links)', () => {
       pdfUrl: accountUrl,
       customerAccountUrl: accountUrl,
     })
+  })
+})
+
+describe('Client (invoice requests and replies)', () => {
+  const client = new Client({ key: 'test-key' })
+  const fixture = (name: string) =>
+    readFileSync(new URL(`../test/fixtures/invoice/${name}.xml`, import.meta.url), 'utf8')
+
+  const options: InvoiceOptions = {
+    eInvoice: false,
+    currency: 'HUF',
+    sendEmail: true,
+    language: 'hu',
+    paymentMethod: PaymentMethod.Card,
+    issueDate: new Date(),
+    completionDate: new Date(),
+    dueDate: new Date(),
+    customer: { name: 'Test', address: 'Test', city: 'Test', zip: 'TST111' },
+  }
+  const { customer: _customer, ...withoutCustomer } = options
+
+  const answer = (body: string) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body))
+
+  /** The XML of the last request. */
+  const sent = async () => {
+    const body = vi.mocked(fetch).mock.lastCall![1]!.body as FormData
+    return (Object.values(Object.fromEntries(body))[0] as File).text()
+  }
+
+  // Replies captured from the demo account for an invoice issued in each format.
+  it.each([
+    { reply: 'query-paper', eInvoice: false },
+    { reply: 'query-e-invoice', eInvoice: true },
+  ])('reads eInvoice: $eInvoice from the $reply reply', async ({ reply, eInvoice }) => {
+    answer(fixture(reply))
+    expect((await client.findInvoice({ invoiceNumber: 'X' }))?.eInvoice).toBe(eInvoice)
+  })
+
+  it.each([
+    { code: 0, eInvoice: false },
+    { code: 2, eInvoice: true },
+  ])('reads the documented format code $code as eInvoice: $eInvoice', async ({ code, eInvoice }) => {
+    answer(fixture('query-paper').replace('<eszamla>1<', `<eszamla>${code}<`))
+    expect((await client.findInvoice({ invoiceNumber: 'X' }))?.eInvoice).toBe(eInvoice)
+  })
+
+  it('writes the header fields in the order the schema fixes', async () => {
+    answer(fixture('create'))
+    await client.correctInvoice('E-1', {
+      ...withoutCustomer,
+      comment: 'c',
+      orderNumber: 'o',
+      prefix: 'P',
+      settled: true,
+      template: InvoiceTemplate.SzlaAlap,
+      previewOnly: true,
+    })
+
+    const header = /<fejlec>(.*)<\/fejlec>/s.exec(await sent())![1]
+    expect([...header.matchAll(/<(\w+)>/g)].map(([, name]) => name)).toEqual([
+      'keltDatum',
+      'teljesitesDatum',
+      'fizetesiHataridoDatum',
+      'fizmod',
+      'penznem',
+      'szamlaNyelve',
+      'megjegyzes',
+      'rendelesSzam',
+      'helyesbitoszamla',
+      'helyesbitettSzamlaszam',
+      'szamlaszamElotag',
+      'fizetve',
+      'szamlaSablon',
+      'elonezetpdf',
+    ])
+  })
+
+  it('names the buyer to notify of a storno and a correction', async () => {
+    const customerEmail = 'buyer@example.com'
+    const dates = { issueDate: new Date(), completionDate: new Date() }
+
+    answer(fixture('create'))
+    await client.reverseInvoice('E-1', { eInvoice: true, ...dates, customerEmail })
+    expect(await sent()).toContain(`<vevo><email>${customerEmail}</email></vevo>`)
+
+    answer(fixture('create'))
+    await client.reverseInvoice('E-1', { eInvoice: true, ...dates })
+    expect(await sent()).not.toContain('<vevo>')
+
+    answer(fixture('create'))
+    await client.correctInvoice('E-1', { ...withoutCustomer, customerEmail })
+    expect(await sent()).toContain(`<email>${customerEmail}</email>`)
+  })
+
+  it('decodes a preview, which has totals but no number and no links', async () => {
+    answer(fixture('preview'))
+    const preview = await client.generateInvoice({ ...options, previewOnly: true })
+    expect(preview).toMatchObject({ net: 1000, gross: 1270, invoice: { number: '', pdfUrl: '' } })
   })
 })

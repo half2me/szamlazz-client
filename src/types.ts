@@ -55,6 +55,7 @@ export interface InvoiceOptions {
   orderNumber?: string
   prefix?: string
   email?: EmailDetails
+  /** Issues nothing: the reply has the totals, but an empty number and empty links. Refused like a real invoice. */
   previewOnly?: boolean
   template?: InvoiceTemplate
   settled?: boolean
@@ -66,9 +67,21 @@ export interface InvoiceOptions {
  * Options for a correction invoice (helyesbítő számla): {@link InvoiceOptions}
  * without `customer`, because a correction cannot change the partner.
  */
-export type CorrectionInvoiceOptions = Omit<InvoiceOptions, 'customer'>
+export type CorrectionInvoiceOptions = Omit<InvoiceOptions, 'customer'> & {
+  /** Where to email the correction. szamlazz.hu notifies the buyer only when this is set and `sendEmail` is not false. */
+  customerEmail?: string
+}
 
-export type ReverseInvoiceOptions = Pick<InvoiceOptions, 'eInvoice' | 'issueDate' | 'completionDate' | 'downloadPDF'>
+export type ReverseInvoiceOptions = Pick<
+  InvoiceOptions,
+  'eInvoice' | 'issueDate' | 'completionDate' | 'downloadPDF'
+> & {
+  /**
+   * Buyer's address for the storno (`vevo/email`). szamlazz.hu does not document
+   * when it emails a storno, and a queried storno shows the original's address either way.
+   */
+  customerEmail?: string
+}
 
 export interface EmailDetails {
   replyTo?: string
@@ -235,6 +248,7 @@ export interface QueriedInvoice {
   number: string
   /** Document type letter (`<alap><tipus>`), e.g. `D` for an invoice. */
   type?: string
+  /** True for an e-invoice, false for a paper invoice and for documents that are not invoices. */
   eInvoice: boolean
   /**
    * Issue, completion and payment-deadline dates, as `YYYY-MM-DD` in

@@ -49,6 +49,7 @@ This is a TypeScript client library for the [szamlazz.hu](https://szamlazz.hu) H
 - **src/query.ts** - Decoder for the invoice-lookup reply
   - The query agent answers with a `<szamla>` document, a different shape from every other reply, so it
     does not go through `Client.decodeResponse`
+  - `<eszamla>` is a format code here (1 paper, 2 and 3 e-invoice), though a boolean in requests
   - The reply omits `vevoifiokurl`, so a queried invoice has no URL — only `generateInvoice` gets one
 
 - **src/receipt.ts** - Decoders for the receipt (nyugta) replies
@@ -67,8 +68,9 @@ This is a TypeScript client library for the [szamlazz.hu](https://szamlazz.hu) H
 ### Client Methods
 
 - `generateInvoice(options, items)` - Creates an invoice, returns invoice number and optional PDF
-- `correctInvoice(invoiceNumber, options, items)` - Creates a correction invoice (helyesbítő számla) for an existing invoice; the original stays valid alongside the correction. The `items` are the correction deltas (typically the original items negated plus the corrected items). The only way to issue a correction. It takes no `customer`: a correction cannot change the partner, and szamlazz.hu requires the customer block to be present but ignores it, so the client sends an empty one.
-- `reverseInvoice(invoiceNumber, options)` - Creates a reversal/storno invoice
+- `correctInvoice(invoiceNumber, options, items)` - Creates a correction invoice (helyesbítő számla) for an existing invoice; the original stays valid alongside the correction. The `items` are the correction deltas (typically the original items negated plus the corrected items). The only way to issue a correction. It takes no `customer`: a correction cannot change the partner, and szamlazz.hu requires the customer block to be present but takes only the email from it, which is `customerEmail` here.
+- `reverseInvoice(invoiceNumber, options)` - Creates a reversal/storno invoice. szamlazz.hu accepts an `eInvoice` that
+  differs from the original's without an error, so a wrong flag shows only on the issued document
 - `findInvoice(query, options?)` - Looks up an already-issued document by invoice number, order number or
   external id. Returns `null` when there is no such document instead of throwing, because szamlazz.hu
   reports that with code 7 — the same code it uses for a request missing a field, which only the client can
